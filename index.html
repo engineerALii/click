@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>الناقر الذكي برو</title>
+    <!-- استيراد أيقونات -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- استيراد خط تجوال العربي -->
+    <link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;500;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --panel-color: #1e293b;
+            --accent-color: #3b82f6;
+            --accent-glow: rgba(59, 130, 246, 0.5);
+            --text-primary: #f8fafc;
+            --text-secondary: #94a3b8;
+            --danger-color: #ef4444;
+            --success-color: #22c55e;
+        }
+
+        /* تنسيقات الأزرار الجديدة */
+        .header-btn {
+            background: rgba(255,255,255,0.1);
+            border: none;
+            color: var(--text-primary);
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: background 0.2s;
+        }
+
+        .header-btn:hover {
+            background: rgba(255,255,255,0.2);
+        }
+
+        .header-btn.active-toggle {
+            background: var(--accent-color);
+            color: white;
+        }
+
+        .minimize-btn {
+            position: absolute;
+            left: 15px;
+            top: 15px;
+            background: transparent;
+            border: none;
+            color: var(--text-secondary);
+            cursor: pointer;
+            padding: 5px;
+            z-index: 10;
+        }
+
+        .minimize-btn:hover {
+            color: var(--text-primary);
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none; /* منع تحديد النص لتجربة تشبه التطبيق */
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: 'Tajawal', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-primary);
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* شريط العنوان والمتصفح */
+        .app-header {
+            background: var(--panel-color);
+            padding: 10px 15px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+            z-index: 50;
+        }
+
+        .url-bar {
+            flex: 1;
+            display: flex;
+            background: rgba(0,0,0,0.2);
+            border-radius: 12px;
+            padding: 8px 12px;
+            align-items: center;
+            border: 1px solid rgba(255,255,255,0.05);
+        }
+
+        .url-input {
+            background: transparent;
+            border: none;
+            color: var(--text-primary);
+            width: 100%;
+            outline: none;
+            font-family: 'Tajawal';
+            font-size: 14px;
+            direction: ltr; /* الرابط دائماً من اليسار لليمين */
+        }
+
+        .go-btn {
+            background: var(--accent-color);
+            color: white;
+            border: none;
+            width: 32px;
+            height: 32px;
+            border-radius: 8px;
+            margin-right: 8px;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* منطقة العرض (المتصفح) */
+        .viewport-container {
+            flex: 1;
+            position: relative;
+            background: #000;
+            overflow: hidden;
+        }
+
+        iframe {
+            width: 100%;
+            height: 100%;
+            border: none;
+            opacity: 0.6; /* شفافية ليركز المستخدم على النقرات */
+            transition: opacity 0.3s;
+        }
+        
+        .iframe-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none; /* يسمح بمرور اللمسات */
+            z-index: 10;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        /* نقطة الهدف */
+        .target-point {
+            width: 40px;
+            height: 40px;
+            border: 2px solid var(--danger-color);
+            border-radius: 50%;
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            cursor: grab;
+            box-shadow: 0 0 15px rgba(239, 68, 68, 0.4);
+            pointer-events: auto; /* مهم للسحب */
+        }
+
+        .target-point::after {
+            content: '';
+            width: 4px;
+            height: 4px;
+            background: var(--danger-color);
+            border-radius: 50%;
+        }
+
+        .target-label {
+            position: absolute;
+            top: -25px;
+            background: var(--danger-color);
+            color: white;
+            font-size: 10px;
+            padding: 2px 6px;
+            border-radius: 4px;
+            white-space: nowrap;
+        }
+
+        /* تأثير النقر */
+        .click-effect {
+            position: absolute;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.4);
+            transform: scale(0);
+            animation: ripple 0.4s linear;
+            pointer-events: none;
+        }
+
+        @keyframes ripple {
+            to {
+                transform: scale(4);
+                opacity: 0;
+            }
+        }
+
+        /* لوحة التحكم العائمة */
+        .control-panel {
+            background: rgba(30, 41, 59, 0.95);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255,255,255,0.1);
+            padding: 15px;
+            border-radius: 16px;
+            
+            /* تحويلها لعنصر عائم */
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            /* نستخدم translate فقط في البداية، السحب سيغير left/top مباشرة */
+            transform: translateX(-50%); 
+            width: 90%;
+            max-width: 350px;
+            
+            z-index: 100;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+
+            /* تأثيرات الانتقال للإخفاء */
+            transition: opacity 0.3s ease, visibility 0.3s ease, transform 0.3s ease;
+            opacity: 1;
+            visibility: visible;
+        }
+
+        /* كلاس الإخفاء */
+        .control-panel.hidden-panel {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            /* نحافظ على transform الحالي سواء كان موجوداً أم لا عبر JS، 
+               لكن للتأثير البصري البسيط يمكننا استخدام scale إذا لم يتعارض مع السحب */
+        }
+
+        .panel-header {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding-bottom: 10px;
+            cursor: move; /* مؤشر التحريك */
+            touch-action: none; /* تحسين استجابة اللمس */
+            position: relative; /* لتموضع زر التصغير */
+        }
+
+        .panel-header {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding-bottom: 10px;
+            cursor: move; /* مؤشر التحريك */
+            touch-action: none; /* تحسين استجابة اللمس */
+        }
+
+        .panel-handle {
+            width: 50px;
+            height: 5px;
+            background: rgba(255,255,255,0.3);
+            border-radius: 3px;
+        }
+
+        .stats-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 15px;
+            background: rgba(0,0,0,0.2);
+            padding: 8px;
+            border-radius: 10px;
+        }
+
+        .stat-item {
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 16px;
+            font-weight: bold;
+            color: var(--accent-color);
+        }
+
+        .stat-label {
+            font-size: 9px;
+            color: var(--text-secondary);
+        }
+
+        .controls-grid {
+            display: grid;
+            grid-template-columns: 1fr auto;
+            gap: 15px;
+            align-items: center;
+        }
+
+        .settings-group {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .slider-container {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        input[type="range"] {
+            flex: 1;
+            height: 4px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 2px;
+            appearance: none;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            appearance: none;
+            width: 14px;
+            height: 14px;
+            background: var(--accent-color);
+            border-radius: 50%;
+            cursor: pointer;
+        }
+
+        .setting-label {
+            font-size: 11px;
+            color: var(--text-secondary);
+            display: flex;
+            justify-content: space-between;
+        }
+
+        /* زر التشغيل الرئيسي */
+        .main-action-btn {
+            width: 55px;
+            height: 55px;
+            border-radius: 50%;
+            border: none;
+            background: var(--success-color);
+            color: white;
+            font-size: 20px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(34, 197, 94, 0.4);
+            transition: all 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .main-action-btn.active {
+            background: var(--danger-color);
+            box-shadow: 0 4px 15px rgba(239, 68, 68, 0.4);
+            transform: scale(0.95);
+        }
+
+        .disclaimer {
+            font-size: 9px;
+            color: rgba(255,255,255,0.3);
+            text-align: center;
+            margin-top: 8px;
+        }
+
+        /* Mobile specific adjustments */
+        @media (min-width: 768px) {
+            body {
+                width: 400px;
+                margin: 0 auto;
+                border: 1px solid #333;
+                height: 95vh;
+                margin-top: 2.5vh;
+                border-radius: 20px;
+                position: relative;
+            }
+            /* عند العرض على الديسكتوب، نحتاج لضبط المواقع لأن الـ body هو المرجع */
+        }
+    </style>
+</head>
+<body>
+
+    <!-- الشريط العلوي -->
+    <header class="app-header">
+        <button class="header-btn" onclick="togglePanel()" title="إظهار/إخفاء اللوحة">
+            <i class="fa-solid fa-sliders"></i>
+        </button>
+        
+        <i class="fa-solid fa-robot" style="color: var(--accent-color);"></i>
+        <div class="url-bar">
+            <input type="text" id="urlInput" class="url-input" placeholder="رابط البث" value="https://www.google.com/search?igu=1">
+        </div>
+        <button class="go-btn" onclick="loadUrl()">
+            <i class="fa-solid fa-arrow-left"></i>
+        </button>
+    </header>
+
+    <!-- منطقة العرض -->
+    <div class="viewport-container" id="viewport">
+        <iframe id="browserFrame" src="https://www.google.com/search?igu=1" sandbox="allow-scripts allow-same-origin allow-forms"></iframe>
+        
+        <div class="iframe-overlay" id="overlay">
+            <!-- نقطة الهدف -->
+            <div class="target-point" id="target">
+                <div class="target-label">هدف</div>
+            </div>
+        </div>
+
+        <!-- لوحة التحكم العائمة (تم نقلها هنا لتكون فوق الـ iframe overlay) -->
+        <div class="control-panel" id="controlPanel">
+            <!-- مقبض السحب للوحة -->
+            <div class="panel-header" id="panelHandle">
+                <div class="panel-handle"></div>
+                <!-- زر التصغير -->
+                <button class="minimize-btn" onclick="togglePanel()" onmousedown="event.stopPropagation()" ontouchstart="event.stopPropagation()">
+                    <i class="fa-solid fa-chevron-down"></i>
+                </button>
+            </div>
+
+            <!-- الإحصائيات -->
+            <div class="stats-row">
+                <div class="stat-item">
+                    <div class="stat-value" id="clickCount">0</div>
+                    <div class="stat-label">نقرات</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="cps">0</div>
+                    <div class="stat-label">ن/ث</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="timeElapsed">00:00</div>
+                    <div class="stat-label">وقت</div>
+                </div>
+            </div>
+
+            <div class="controls-grid">
+                <!-- الإعدادات -->
+                <div class="settings-group">
+                    <div class="setting-label">
+                        <span>سرعة النقر</span>
+                        <span id="speedValue">100ms</span>
+                    </div>
+                    <div class="slider-container">
+                        <i class="fa-solid fa-gauge-high" style="color: var(--text-secondary); font-size: 10px;"></i>
+                        <input type="range" id="speedRange" min="10" max="1000" value="100" step="10">
+                    </div>
+
+                    <div class="setting-label">
+                        <span>عشوائية الموقع</span>
+                    </div>
+                    <div class="slider-container">
+                        <i class="fa-solid fa-shuffle" style="color: var(--text-secondary); font-size: 10px;"></i>
+                        <input type="range" id="randomRange" min="0" max="50" value="10" step="5">
+                    </div>
+                </div>
+
+                <!-- زر التشغيل -->
+                <button class="main-action-btn" id="toggleBtn" onclick="toggleClicker()">
+                    <i class="fa-solid fa-play" id="btnIcon"></i>
+                </button>
+            </div>
+            
+            <p class="disclaimer">اسحب اللوحة من المقبض العلوي لتحريكها</p>
+        </div>
+    </div>
+
+    <script>
+        // المتغيرات الأساسية
+        let isRunning = false;
+        let clickInterval, timerInterval, startTime;
+        let clicks = 0;
+        let speed = 100;
+        let randomness = 10;
+        
+        // عناصر DOM
+        const toggleBtn = document.getElementById('toggleBtn');
+        const btnIcon = document.getElementById('btnIcon');
+        const target = document.getElementById('target');
+        const controlPanel = document.getElementById('controlPanel');
+        const panelHandle = document.getElementById('panelHandle');
+        const clickCountEl = document.getElementById('clickCount');
+        const timeElapsedEl = document.getElementById('timeElapsed');
+        const speedRange = document.getElementById('speedRange');
+        const speedValue = document.getElementById('speedValue');
+        const randomRange = document.getElementById('randomRange');
+        const iframe = document.getElementById('browserFrame');
+        const urlInput = document.getElementById('urlInput');
+
+        // تحديث القيم
+        speedRange.addEventListener('input', (e) => {
+            speed = parseInt(e.target.value);
+            speedValue.textContent = speed + 'ms';
+            if (isRunning) restartClicker();
+        });
+
+        randomRange.addEventListener('input', (e) => {
+            randomness = parseInt(e.target.value);
+        });
+
+        // وظيفة إظهار وإخفاء اللوحة
+        function togglePanel() {
+            const isHidden = controlPanel.classList.toggle('hidden-panel');
+            
+            // تحديث أيقونة الزر العلوي لتبين الحالة
+            const headerBtn = document.querySelector('.header-btn');
+            if (isHidden) {
+                headerBtn.classList.remove('active-toggle');
+                headerBtn.style.opacity = '0.5';
+            } else {
+                headerBtn.classList.add('active-toggle');
+                headerBtn.style.opacity = '1';
+            }
+        }
+
+        function loadUrl() {
+            let url = urlInput.value;
+            if (!url.startsWith('http')) url = 'https://' + url;
+            iframe.src = url;
+        }
+
+        // منطق التشغيل والإيقاف
+        function toggleClicker() {
+            isRunning ? stopClicker() : startClicker();
+        }
+
+        function startClicker() {
+            isRunning = true;
+            toggleBtn.classList.add('active');
+            btnIcon.className = 'fa-solid fa-pause';
+            startTime = Date.now();
+            timerInterval = setInterval(updateTimer, 1000);
+            runClickLoop();
+        }
+
+        function stopClicker() {
+            isRunning = false;
+            toggleBtn.classList.remove('active');
+            btnIcon.className = 'fa-solid fa-play';
+            clearTimeout(clickInterval);
+            clearInterval(timerInterval);
+        }
+
+        function restartClicker() {
+            clearTimeout(clickInterval);
+            if (isRunning) runClickLoop();
+        }
+
+        function runClickLoop() {
+            if (!isRunning) return;
+            performClick();
+            let nextClickIn = speed + (Math.random() * 20 - 10); 
+            if (nextClickIn < 10) nextClickIn = 10;
+            clickInterval = setTimeout(runClickLoop, nextClickIn);
+        }
+
+        function performClick() {
+            clicks++;
+            clickCountEl.textContent = clicks;
+            const elapsedSeconds = (Date.now() - startTime) / 1000;
+            if (elapsedSeconds > 0) {
+                document.getElementById('cps').textContent = (clicks / elapsedSeconds).toFixed(1);
+            }
+            createRipple();
+        }
+
+        function createRipple() {
+            const ripple = document.createElement('div');
+            ripple.classList.add('click-effect');
+            
+            const rect = target.getBoundingClientRect();
+            // يجب حساب الموقع بدقة بناءً على موقع الهدف بالنسبة للصفحة
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+
+            const randX = (Math.random() * randomness * 2) - randomness;
+            const randY = (Math.random() * randomness * 2) - randomness;
+
+            const size = 20;
+            ripple.style.width = `${size}px`;
+            ripple.style.height = `${size}px`;
+            // نستخدم pageX/pageY لضمان الموقع الصحيح حتى مع التمرير
+            ripple.style.left = `${centerX + randX - size/2}px`;
+            ripple.style.top = `${centerY + randY - size/2}px`;
+
+            document.body.appendChild(ripple);
+            setTimeout(() => ripple.remove(), 400);
+        }
+
+        function updateTimer() {
+            const diff = Math.floor((Date.now() - startTime) / 1000);
+            const minutes = Math.floor(diff / 60).toString().padStart(2, '0');
+            const seconds = (diff % 60).toString().padStart(2, '0');
+            timeElapsedEl.textContent = `${minutes}:${seconds}`;
+        }
+
+        /* ----------------------------------------------------
+           نظام السحب والتحريك (Dragging System)
+           يشمل: دائرة الهدف + لوحة التحكم
+        ------------------------------------------------------- */
+        
+        // 1. سحب دائرة الهدف (Target Point)
+        setupDraggable(target, target); // المقبض هو العنصر نفسه
+
+        // 2. سحب لوحة التحكم (Control Panel)
+        setupDraggable(controlPanel, panelHandle); // المقبض هو الجزء العلوي فقط
+
+        function setupDraggable(element, handle) {
+            let isDragging = false;
+            let startX, startY, initialLeft, initialTop;
+
+            // Mouse events
+            handle.addEventListener('mousedown', dragStart);
+            window.addEventListener('mousemove', drag);
+            window.addEventListener('mouseup', dragEnd);
+
+            // Touch events
+            handle.addEventListener('touchstart', dragStart, {passive: false});
+            window.addEventListener('touchmove', drag, {passive: false});
+            window.addEventListener('touchend', dragEnd);
+
+            function dragStart(e) {
+                // إذا كان الهدف هو لوحة التحكم، نتأكد أننا لا نسحب عند الضغط على الأزرار
+                if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON') return;
+
+                isDragging = true;
+                
+                // الحصول على الإحداثيات الأولية
+                const clientX = e.clientX || e.touches[0].clientX;
+                const clientY = e.clientY || e.touches[0].clientY;
+                
+                startX = clientX;
+                startY = clientY;
+
+                // الحصول على موقع العنصر الحالي
+                const rect = element.getBoundingClientRect();
+                
+                // بالنسبة للوحة التحكم، هي تستخدم transform، لذا نحتاج للتعامل مع left/top
+                // لتسهيل الأمر، سنحولها إلى absolute positioning مباشر عند بدء السحب
+                
+                // إذا لم يكن للعنصر left/top محددين (مثل أول مرة للوحة)، نحددهما
+                if (element === controlPanel && !element.style.left) {
+                   // تحويل الـ transform إلى top/left فعليين
+                   element.style.left = rect.left + 'px';
+                   element.style.top = rect.top + 'px';
+                   element.style.transform = 'none'; // إزالة التمركز التلقائي
+                   element.style.bottom = 'auto'; // إزالة التثبيت السفلي
+                }
+
+                if (element === target) {
+                    // الهدف يستخدم translate(-50%, -50%)، لذا نضبط left/top بناءً على المركز
+                    initialLeft = element.offsetLeft;
+                    initialTop = element.offsetTop;
+                } else {
+                    initialLeft = element.offsetLeft;
+                    initialTop = element.offsetTop;
+                }
+
+                element.style.cursor = 'grabbing';
+            }
+
+            function drag(e) {
+                if (!isDragging) return;
+                e.preventDefault();
+
+                const clientX = e.clientX || e.touches[0].clientX;
+                const clientY = e.clientY || e.touches[0].clientY;
+
+                const deltaX = clientX - startX;
+                const deltaY = clientY - startY;
+
+                // تحديث الموقع
+                element.style.left = `${initialLeft + deltaX}px`;
+                element.style.top = `${initialTop + deltaY}px`;
+            }
+
+            function dragEnd() {
+                isDragging = false;
+                element.style.cursor = (handle === panelHandle) ? 'move' : 'grab';
+            }
+        }
+
+        // تحميل مبدئي
+        loadUrl();
+    </script>
+</body>
+</html>
